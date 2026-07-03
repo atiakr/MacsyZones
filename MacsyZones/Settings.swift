@@ -105,6 +105,7 @@ class AppSettings: UserData, ObservableObject {
             self.cycleWindowsForwardShortcut = settings.cycleWindowsForwardShortcut ?? cycleWindowsForwardShortcut
             self.cycleWindowsBackwardShortcut = settings.cycleWindowsBackwardShortcut ?? cycleWindowsBackwardShortcut
             self.snapHighlightStrategy = settings.snapHighlightStrategy ?? snapHighlightStrategy
+            self.enableLayoutSwitcher = settings.enableLayoutSwitcher ?? enableLayoutSwitcher
             self.invertSnapKey = settings.invertSnapKey ?? invertSnapKey
         } catch {
             debugLog("Error parsing settings JSON: \(error)")
