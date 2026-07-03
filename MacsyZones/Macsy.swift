@@ -253,12 +253,24 @@ func getWindowID(from axElement: AXUIElement) -> UInt32? {
 /// 시간이 지나면 일부 앱의 알림이 끊기던 증상이 여기서 비롯되므로 명시적으로 잡는다.
 @MainActor
 private var retainedAXObservers: [pid_t: [AXObserver]] = [:]
+/// 이미 관찰 중인 창 ID (pid 별). 같은 창을 두 번 등록하면 중복 move 알림이 발생하므로
+/// 창 레벨 등록을 windowID 로 dedup 한다. dead ID 는 cleanupPlacedWindowsAgainstSystem 에서
+/// 살아있는 ID 집합과 비교해 prune → CGWindowID 가 재사용돼도 새 창을 다시 관찰할 수 있다.
+private var observedWindowIDs: [pid_t: Set<UInt32>] = [:]
 
 /// 한 pid 에 대해 (element 가 nil 이면 app 엘리먼트) AXObserver 를 만들고
 /// move/destroyed 알림을 등록한다. app 레벨 호출 시에는 새 창 생성도 함께 잡는다.
 @MainActor
 func startObservingAXEvents(pid: pid_t, element: AXUIElement? = nil) {
     let toObserveElement: AXUIElement = element ?? AXUIElementCreateApplication(pid)
+
+    // 창 레벨 등록은 windowID 로 dedup (app 레벨은 pid 단위라 이 경로를 타지 않는다).
+    // 등록 성공 후에만 집합에 넣어, 옵저버 생성 실패 시 나중에 재시도할 수 있게 한다.
+    var windowIDToTrack: UInt32?
+    if element != nil, let windowID = getWindowID(from: toObserveElement) {
+        if observedWindowIDs[pid, default: []].contains(windowID) { return }
+        windowIDToTrack = windowID
+    }
 
     let observerPtr: UnsafeMutablePointer<AXObserver?> = UnsafeMutablePointer<AXObserver?>.allocate(capacity: 1)
     defer { observerPtr.deallocate() }
@@ -283,6 +295,9 @@ func startObservingAXEvents(pid: pid_t, element: AXUIElement? = nil) {
     CFRunLoopAddSource(CFRunLoopGetCurrent(), AXObserverGetRunLoopSource(observer), .defaultMode)
 
     retainedAXObservers[pid, default: []].append(observer)
+    if let windowIDToTrack {
+        observedWindowIDs[pid, default: []].insert(windowIDToTrack)
+    }
 }
 
 /// 한 앱 (pid) 에 대해 app 레벨 + 현재 살아있는 모든 윈도우를 관찰한다.
@@ -307,6 +322,7 @@ func observeAppAndWindows(pid: pid_t) {
 @MainActor
 func releaseAXObservers(for pid: pid_t) {
     retainedAXObservers.removeValue(forKey: pid)
+    observedWindowIDs.removeValue(forKey: pid)
 }
 
 private var cleanupScheduled = false
@@ -335,6 +351,14 @@ private func performCleanupPlacedWindowsAgainstSystem() {
         PlacedWindows.unplace(windowId: windowId)
     }
     OriginalWindowProperties.purgeStale(liveIds: liveIds)
+
+    // dedup 집합에서 죽은 창 ID 제거 → CGWindowID 재사용 시 새 창을 다시 관찰할 수 있다.
+    for (pid, ids) in observedWindowIDs {
+        let live = ids.intersection(liveIds)
+        if live.count != ids.count {
+            observedWindowIDs[pid] = live.isEmpty ? nil : live
+        }
+    }
 }
 
 func onObserverNotification(observer: AXObserver, element: AXUIElement, notification: CFString, refcon: UnsafeMutableRawPointer?) {
