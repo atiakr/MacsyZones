@@ -6,3 +6,4 @@ build/
 buildServer.json
 *.code-workspace
 .compile
+.omc/
