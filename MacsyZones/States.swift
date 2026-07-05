@@ -94,7 +94,6 @@ class PlacedWindows {
         screens[windowId] = screenId
         workspaces[windowId] = workspaceNumber
 
-        donationReminder.count()
         Task { @MainActor in placedWindowsStore.scheduleSnapshot() }
     }
 
@@ -111,7 +110,6 @@ class PlacedWindows {
         screens.removeValue(forKey: windowId)
         workspaces.removeValue(forKey: windowId)
 
-        donationReminder.count()
         Task { @MainActor in placedWindowsStore.scheduleSnapshot() }
     }
     

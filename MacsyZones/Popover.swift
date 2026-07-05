@@ -174,8 +174,6 @@ struct ShortcutInputView: View {
 }
 
 struct Main: View {
-    @State var proLock: ProLock
-    
     @Binding var page: String
     
     @ObservedObject var settings = appSettings
@@ -265,11 +263,7 @@ struct Main: View {
     var body: some View {
         VStack(alignment: .center, spacing: 8) {
             HStack(alignment: .center, spacing: 5) {
-                if proLock.isPro {
-                    Text("MacsyZones Pro").font(.headline)
-                } else {
-                    Text("MacsyZones").font(.headline)
-                }
+                Text("MacsyZones").font(.headline)
                 Button(action: {
                     resetDialogs()
                     showDialog = true
@@ -713,22 +707,6 @@ struct Main: View {
                 .fixedSize()
             }
             
-            #if !APPSTORE
-            if !proLock.isPro {
-                Divider().padding(.vertical, 2)
-                Button(action: { page = "unlock" }) {
-                    HStack {
-                        Image(systemName: "heart.fill").foregroundColor(.red)
-                        Text("Unlock Pro Version").fontWeight(.bold)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(10)
-                .background(Color.pink.opacity(0.2))
-                .cornerRadius(7)
-            }
-            #endif
-            
             HStack {
                 Button(action: { updater.checkForUpdates() }) {
                     HStack {
@@ -921,19 +899,14 @@ struct Main: View {
                     dismissButton: .default(Text("OK"))
                 )
             } else {
-                let licenseInfo = proLock.isPro ? "\nLicensed for: \(proLock.owner ?? "Unknown User")" : "(Free version)"
-                
                 return Alert(
                     title: Text("About MacsyZones"),
                     message: Text("""
                         Copyright ©️ 2024, Oğuzhan Eroğlu (https://meowingcat.io).
-                        
+
                         MacsyZones helps you organize your windows efficiently.
-                        
+
                         Version: \(appVersion) (Build: \(appBuild))
-                    
-                        \(!proLock.isPro ? "Please buy MacsyZones to support me. 🥳": "Thank you for your support. 🥳")
-                        \(licenseInfo)
                     """),
                     primaryButton: .default(Text("Visit Website")) {
                         if let url = URL(string: "https://macsyzones.com") {
@@ -1123,82 +1096,6 @@ struct DuplicateView: View {
                 message: Text("Another layout with this name already exists. Please choose another name."),
                 dismissButton: .default(Text("OK"))
             )
-        }
-    }
-}
-
-struct UnlockProView: View {
-    @State var proLock: ProLock
-    
-    @Binding var page: String
-    @State private var licenseKey: String = ""
-    @State private var errorMessage: String? = nil
-    
-    var body: some View {
-        VStack {
-            Text("Unlock Pro Version").font(.headline).padding(.bottom, 10)
-            
-            Text("Enter your License Key").font(.subheadline)
-            
-            VStack {
-                TextField("Enter License Key", text: $licenseKey)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                    .padding(.bottom, 10)
-                    .onChange(of: licenseKey) { _ in
-                        errorMessage = nil
-                    }
-                
-                if let errorMessage = errorMessage {
-                    Text(errorMessage)
-                        .font(.caption)
-                        .foregroundColor(.red)
-                        .padding(.bottom, 10)
-                }
-                
-                HStack(alignment: .center) {
-                    Button(action: {
-                        page = "main"
-                    }) {
-                        Image(systemName: "xmark").foregroundColor(.red)
-                        Text("Cancel")
-                    }
-                    
-                    Button(action: {
-                        if validateLicenseKey(licenseKey) {
-                            unlockProVersion(with: licenseKey)
-                            page = "main"
-                        } else {
-                            errorMessage = "Invalid License Key. Please try again."
-                        }
-                    }) {
-                        Image(systemName: "checkmark").foregroundColor(.green)
-                        Text("Unlock")
-                    }
-                }
-                .padding(.bottom, 10)
-                
-                Button(action: {
-                    openPurchaseLink()
-                }) {
-                    Image(systemName: "cart").foregroundColor(.blue)
-                    Text("Buy Pro License Key")
-                }
-            }
-        }
-        .frame(minWidth: 300)
-    }
-    
-    func validateLicenseKey(_ key: String) -> Bool {
-        return proLock.setLicenseKey(key)
-    }
-    
-    func unlockProVersion(with key: String) {
-        debugLog("Pro version unlocked 🥳")
-    }
-    
-    func openPurchaseLink() {
-        if let url = URL(string: "https://macsyzones.com/") {
-            NSWorkspace.shared.open(url)
         }
     }
 }
@@ -1434,8 +1331,7 @@ struct AppLayoutsView: View {
 
 struct TrayPopupView: View {
     @ObservedObject var ready = macsyReady
-    @ObservedObject var proLock = macsyProLock
-    
+
     @State private var page = "main"
     @ObservedObject var layouts = userLayouts
     
@@ -1471,12 +1367,10 @@ struct TrayPopupView: View {
                     DuplicateView(page: $page, layoutName: generateUniqueDuplicateName())
                 case "editGrid":
                     GridEditorView(page: $page)
-                case "unlock":
-                    UnlockProView(proLock: proLock, page: $page)
                 case "appLayouts":
                     AppLayoutsView(page: $page)
                 default:
-                    Main(proLock: proLock, page: $page)
+                    Main(page: $page)
                 }
             }
             .padding()
